@@ -1,0 +1,245 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidRoundId(roundId) {
+      return roundId is string && roundId in ['school', 'district', 'province', 'sprint', 'topic'];
+    }
+
+    function isValidTargetRound(roundId) {
+      return roundId is string && roundId in ['school', 'district', 'province'];
+    }
+
+    function isValidTopicId(topicId) {
+      return topicId is string && topicId in ['phonics', 'spelling', 'matching', 'wordsearch', 'reading'];
+    }
+
+    function isValidDateString(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'className', 'targetRound', 'dailyGoal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'className', 'targetRound', 'dailyGoal', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.className is string && data.className.size() <= 30
+        && isValidTargetRound(data.targetRound)
+        && data.dailyGoal is number && data.dailyGoal >= 5 && data.dailyGoal <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamAttempt(data, userId, attemptId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'roundId', 'roundTitle', 'topicFilter',
+          'score', 'maxScore', 'percentage', 'correctCount', 'totalQuestions',
+          'timeSpentSeconds', 'timeLimitSeconds', 'passed', 'wrongQuestionIds', 'completedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'roundId', 'roundTitle', 'topicFilter',
+          'score', 'maxScore', 'percentage', 'correctCount', 'totalQuestions',
+          'timeSpentSeconds', 'timeLimitSeconds', 'passed', 'wrongQuestionIds', 'completedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == attemptId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidRoundId(data.roundId)
+        && data.roundTitle is string && data.roundTitle.size() >= 1 && data.roundTitle.size() <= 80
+        && data.topicFilter is string && data.topicFilter.size() <= 40
+        && data.score is number && data.score >= 0 && data.score <= 300
+        && data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 300
+        && data.score <= data.maxScore
+        && data.percentage is number && data.percentage >= 0 && data.percentage <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100
+        && data.correctCount <= data.totalQuestions
+        && data.timeSpentSeconds is number && data.timeSpentSeconds >= 0 && data.timeSpentSeconds <= 7200
+        && data.timeLimitSeconds is number && data.timeLimitSeconds >= 0 && data.timeLimitSeconds <= 7200
+        && data.passed is bool
+        && data.wrongQuestionIds is list && data.wrongQuestionIds.size() <= 50
+        && (data.wrongQuestionIds.size() == 0 || (data.wrongQuestionIds[0] is string && data.wrongQuestionIds[0].size() <= 64))
+        && data.completedAt is timestamp;
+    }
+
+    function isValidTopicStat(data, userId, topicId) {
+      return data.keys().hasAll(['topicId', 'userId', 'correct', 'total', 'updatedAt'])
+        && data.keys().hasOnly(['topicId', 'userId', 'correct', 'total', 'updatedAt'])
+        && isValidTopicId(data.topicId)
+        && data.topicId == topicId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.correct is int && data.correct >= 0 && data.correct <= 100000
+        && data.total is int && data.total >= 0 && data.total <= 100000
+        && data.correct <= data.total
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'className', 'bestScore', 'totalPoints',
+          'examsCompleted', 'totalCorrect', 'totalQuestions', 'streakDays',
+          'lastStudyDate', 'bestRoundId', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'className', 'bestScore', 'totalPoints',
+          'examsCompleted', 'totalCorrect', 'totalQuestions', 'streakDays',
+          'lastStudyDate', 'bestRoundId', 'isPublic', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.className is string && data.className.size() <= 30
+        && data.bestScore is number && data.bestScore >= 0 && data.bestScore <= 300
+        && data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 1000000
+        && data.examsCompleted is int && data.examsCompleted >= 0 && data.examsCompleted <= 100000
+        && data.totalCorrect is int && data.totalCorrect >= 0 && data.totalCorrect <= 1000000
+        && data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 1000000
+        && data.totalCorrect <= data.totalQuestions
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && isValidDateString(data.lastStudyDate)
+        && isValidRoundId(data.bestRoundId)
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Private User Profile (PII isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'className', 'targetRound', 'dailyGoal', 'updatedAt']);
+      allow delete: if false;
+
+      // 2. Exam Attempts Subcollection (immutable once created)
+      match /attempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(attemptId)
+          && isOwner(userId)
+          && isValidExamAttempt(incoming(), userId, attemptId)
+          && incoming().completedAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+      }
+
+      // 3. Topic Mastery Subcollection
+      match /topicStats/{topicId} {
+        allow get: if isValidId(userId) && isValidTopicId(topicId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidTopicId(topicId)
+          && isOwner(userId)
+          && isValidTopicStat(incoming(), userId, topicId)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isValidId(userId)
+          && isValidTopicId(topicId)
+          && isOwner(userId)
+          && isValidTopicStat(incoming(), userId, topicId)
+          && incoming().topicId == existing().topicId
+          && incoming().userId == existing().userId
+          && incoming().correct >= existing().correct
+          && incoming().total >= existing().total
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['correct', 'total', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // 4. Public Leaderboard (strictly PII-free; readable for rankings, writable only by owner)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || existing().isPublic == true);
+      allow list: if existing().isPublic == true;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().isPublic == existing().isPublic
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display profile on leaderboard
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'className', 'updatedAt']) ||
+          // Action: Record exam completion stats (monotonic progress)
+          (
+            incoming().bestScore >= existing().bestScore
+            && incoming().totalPoints >= existing().totalPoints
+            && incoming().examsCompleted >= existing().examsCompleted
+            && incoming().totalCorrect >= existing().totalCorrect
+            && incoming().totalQuestions >= existing().totalQuestions
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'className', 'bestScore', 'totalPoints',
+              'examsCompleted', 'totalCorrect', 'totalQuestions',
+              'streakDays', 'lastStudyDate', 'bestRoundId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

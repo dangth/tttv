@@ -1,0 +1,292 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and preferences for an authenticated student. Contains PII (email) and is strictly restricted to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Student or parent Google account email address (PII).",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student display name shown in the greeting and leaderboard.",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "className": {
+          "type": "string",
+          "description": "Optional school class label, e.g. Lớp 1A.",
+          "maxLength": 30
+        },
+        "targetRound": {
+          "type": "string",
+          "description": "Target competition round for the student.",
+          "enum": ["school", "district", "province"]
+        },
+        "dailyGoal": {
+          "type": "number",
+          "description": "Target number of practice questions per day (5 to 100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "className", "targetRound", "dailyGoal", "createdAt", "updatedAt"]
+    },
+    "ExamAttempt": {
+      "title": "ExamAttempt",
+      "description": "A completed practice or mock exam attempt belonging to a single student.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Attempt document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roundId": {
+          "type": "string",
+          "description": "Exam round identifier.",
+          "enum": ["school", "district", "province", "sprint", "topic"]
+        },
+        "roundTitle": {
+          "type": "string",
+          "description": "Display title of the exam round.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "topicFilter": {
+          "type": "string",
+          "description": "Topic ID when practicing by topic, or empty string.",
+          "maxLength": 40
+        },
+        "score": {
+          "type": "number",
+          "description": "Awarded score on the 0 to 300 Trạng Nguyên scale."
+        },
+        "maxScore": {
+          "type": "number",
+          "description": "Maximum achievable score (300)."
+        },
+        "percentage": {
+          "type": "number",
+          "description": "Accuracy percentage from 0 to 100."
+        },
+        "correctCount": {
+          "type": "number",
+          "description": "Number of correctly answered questions."
+        },
+        "totalQuestions": {
+          "type": "number",
+          "description": "Total number of questions in the exam."
+        },
+        "timeSpentSeconds": {
+          "type": "number",
+          "description": "Elapsed seconds spent completing the exam."
+        },
+        "timeLimitSeconds": {
+          "type": "number",
+          "description": "Configured countdown limit in seconds (0 if untimed)."
+        },
+        "passed": {
+          "type": "boolean",
+          "description": "Whether the student scored at least 60%."
+        },
+        "wrongQuestionIds": {
+          "type": "array",
+          "description": "Bounded list of question IDs answered incorrectly (max 50)."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the attempt was submitted."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "roundId",
+        "roundTitle",
+        "topicFilter",
+        "score",
+        "maxScore",
+        "percentage",
+        "correctCount",
+        "totalQuestions",
+        "timeSpentSeconds",
+        "timeLimitSeconds",
+        "passed",
+        "wrongQuestionIds",
+        "completedAt"
+      ]
+    },
+    "TopicStat": {
+      "title": "TopicStat",
+      "description": "Cumulative accuracy counters per Vietnamese competency topic for a single student.",
+      "type": "object",
+      "properties": {
+        "topicId": {
+          "type": "string",
+          "description": "Competency topic identifier.",
+          "enum": ["phonics", "spelling", "matching", "wordsearch", "reading"]
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "correct": {
+          "type": "number",
+          "description": "Cumulative correct answers in this topic."
+        },
+        "total": {
+          "type": "number",
+          "description": "Cumulative attempted questions in this topic."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["topicId", "userId", "correct", "total", "updatedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public, non-PII scoreboard record displaying a student's best score and totals. Strictly excludes email or private contact fields.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Student public display name.",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "className": {
+          "type": "string",
+          "description": "Optional public class label, e.g. Lớp 1A.",
+          "maxLength": 30
+        },
+        "bestScore": {
+          "type": "number",
+          "description": "Highest single-exam score on the 0 to 300 scale."
+        },
+        "totalPoints": {
+          "type": "number",
+          "description": "Cumulative points earned across completed exams."
+        },
+        "examsCompleted": {
+          "type": "number",
+          "description": "Total completed exams count."
+        },
+        "totalCorrect": {
+          "type": "number",
+          "description": "Total correctly answered questions across exams."
+        },
+        "totalQuestions": {
+          "type": "number",
+          "description": "Total attempted questions across exams."
+        },
+        "streakDays": {
+          "type": "number",
+          "description": "Consecutive study days."
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "description": "YYYY-MM-DD local study date string for streak computation.",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "bestRoundId": {
+          "type": "string",
+          "description": "Round ID where the student achieved their best score.",
+          "enum": ["school", "district", "province", "sprint", "topic"]
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Opt-in flag always set to true for public leaderboard listing."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "className",
+        "bestScore",
+        "totalPoints",
+        "examsCompleted",
+        "totalCorrect",
+        "totalQuestions",
+        "streakDays",
+        "lastStudyDate",
+        "bestRoundId",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile containing PII (email); strictly readable and writable only by the owner."
+    },
+    "/users/{userId}/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttempt" },
+      "description": "Individual student exam attempt history; strictly scoped to the owning user."
+    },
+    "/users/{userId}/topicStats/{topicId}": {
+      "schema": { "$ref": "#/entities/TopicStat" },
+      "description": "Per-topic cumulative mastery stats for a student; strictly scoped to the owning user."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public, PII-free student rankings searchable and sortable by bestScore and totalPoints."
+    }
+  }
+}

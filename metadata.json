@@ -1,0 +1,6 @@
+{
+  "name": "Trạng Nguyên Tiếng Việt",
+  "description": "Ứng dụng ôn luyện thi Trạng Nguyên Tiếng Việt Lớp 1 với bộ câu hỏi theo vòng thi, đồng hồ đếm ngược, chấm điểm tự động, thống kê tiến độ và bảng xếp hạng.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
