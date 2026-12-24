@@ -99,15 +99,15 @@ export function ResultView({
         {!isSignedIn && (
           <div className="p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-[#92400E]">
-              Kết quả này đang lưu tạm trên trình duyệt. Đăng nhập Google để lưu lâu dài và ghi
-              danh lên bảng xếp hạng.
+              Kết quả này đang lưu tạm trên trình duyệt. Đăng nhập hoặc đăng ký tài khoản để lưu
+              lâu dài và ghi danh lên bảng xếp hạng.
             </p>
             <button
               type="button"
               onClick={onSignIn}
               className="px-4 py-2 rounded-lg bg-[#B91C1C] text-white text-sm font-semibold hover:bg-[#991B1B] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Đăng nhập Google
+              Đăng nhập / Đăng ký
             </button>
           </div>
         )}

@@ -5,8 +5,13 @@ import {
   ArrowRight,
   Check,
   Clock,
+  Eye,
+  EyeOff,
+  Headphones,
   RotateCcw,
   Send,
+  Square,
+  Volume2,
   X,
 } from 'lucide-react';
 import type { ActiveExamSession, Question, UserAnswerValue } from '../types';
@@ -22,13 +27,20 @@ interface ExamStageProps {
 
 const QUESTION_TYPE_LABELS: Record<Question['type'], string> = {
   single_choice: 'Trắc nghiệm',
-  multi_select: 'Chọn nhiều đáp án',
-  fill_blank: 'Điền vào chỗ trống',
-  matching: 'Ghép 2 vế',
-  arrange: 'Sắp xếp thứ tự',
-  sorting: 'Phân loại nhóm',
+  multi_select: 'Trắc nghiệm (nhiều đáp án)',
+  fill_blank: 'Điền từ',
+  matching: 'Ghép cặp (nối 2 cột)',
+  arrange: 'Sắp xếp trật tự',
+  sorting: 'Kéo thả vào ô chủ đề',
   word_search: 'Tìm từ trong ô chữ',
 };
+
+function getQuestionTypeLabel(q: Question): string {
+  if (q.type === 'fill_blank' && q.quickChips && q.quickChips.length > 0) {
+    return 'Điền & chọn đáp án có sẵn';
+  }
+  return QUESTION_TYPE_LABELS[q.type];
+}
 
 export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStageProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -40,7 +52,19 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
   // Local helper UI states for interactive widgets
   const [selectedLeftId, setSelectedLeftId] = useState<string | null>(null);
   const [selectedSortItemId, setSelectedSortItemId] = useState<string | null>(null);
+  const [draggedSortItemId, setDraggedSortItemId] = useState<string | null>(null);
+  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null);
   const [highlightedCells, setHighlightedCells] = useState<Record<string, string[]>>({});
+
+  // Vietnamese Web Speech API state for audio listening questions (Thi Hội & Thi Đình)
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speechRate, setSpeechRate] = useState<0.85 | 1>(1);
+  const [revealedAudioIds, setRevealedAudioIds] = useState<Record<string, boolean>>({});
+  const [hasVietnameseVoice, setHasVietnameseVoice] = useState(true);
+  const [speechNotice, setSpeechNotice] = useState<string | null>(null);
+
+  const speechSupported =
+    typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
   const submittedRef = useRef(false);
   const answersRef = useRef(answers);
@@ -69,11 +93,78 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
     return () => window.clearInterval(timer);
   }, [isTimed, session.timeLimitSeconds, onSubmit]);
 
-  // Reset helper selection when navigating between questions
+  // Detect available Vietnamese TTS voices
+  useEffect(() => {
+    if (!speechSupported) {
+      setHasVietnameseVoice(false);
+      return;
+    }
+    const checkVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        const foundVi = voices.some((v) => v.lang.toLowerCase().startsWith('vi'));
+        setHasVietnameseVoice(foundVi);
+      }
+    };
+    checkVoices();
+    window.speechSynthesis.onvoiceschanged = checkVoices;
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, [speechSupported]);
+
+  const stopSpeech = () => {
+    if (speechSupported) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  const playAudioText = (text: string, rate: 0.85 | 1 = speechRate) => {
+    if (!speechSupported) {
+      setSpeechNotice('Trình duyệt chưa hỗ trợ phát giọng đọc. Bé hãy bấm "Hiện văn bản đề bài" để đọc nhé.');
+      return;
+    }
+    setSpeechNotice(null);
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const viVoice = voices.find((v) => v.lang.toLowerCase().startsWith('vi'));
+    if (viVoice) {
+      utterance.voice = viVoice;
+      utterance.lang = viVoice.lang;
+    } else {
+      utterance.lang = 'vi-VN';
+    }
+    utterance.rate = rate;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => {
+      setIsSpeaking(false);
+      setSpeechNotice('Không phát được âm thanh lúc này. Bé có thể bấm "Hiện văn bản đề bài" để đọc.');
+    };
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // Reset helper selection & stop speech when navigating between questions
   useEffect(() => {
     setSelectedLeftId(null);
     setSelectedSortItemId(null);
+    setDraggedSortItemId(null);
+    setDragOverGroupId(null);
+    setSpeechNotice(null);
+    stopSpeech();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const currentQuestion = session.questions[currentIndex];
   const currentAnswer = answers[currentQuestion.id];
@@ -529,10 +620,16 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
         const groups = q.groups ?? [];
         const unassigned = items.filter((item) => !assignments[item.id]);
 
-        const assignToGroup = (groupId: string) => {
-          if (!selectedSortItemId) return;
-          setQuestionAnswer(q.id, { ...assignments, [selectedSortItemId]: groupId });
+        const assignItemToGroup = (itemId: string, groupId: string) => {
+          setQuestionAnswer(q.id, { ...assignments, [itemId]: groupId });
           setSelectedSortItemId(null);
+          setDraggedSortItemId(null);
+          setDragOverGroupId(null);
+        };
+
+        const assignSelectedToGroup = (groupId: string) => {
+          if (!selectedSortItemId) return;
+          assignItemToGroup(selectedSortItemId, groupId);
         };
 
         const unassign = (itemId: string) => {
@@ -541,11 +638,39 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
           setQuestionAnswer(q.id, next);
         };
 
+        const handleDragStart = (e: React.DragEvent, itemId: string) => {
+          setDraggedSortItemId(itemId);
+          e.dataTransfer.setData('text/plain', itemId);
+          e.dataTransfer.effectAllowed = 'move';
+        };
+
+        const handleDragEnd = () => {
+          setDraggedSortItemId(null);
+          setDragOverGroupId(null);
+        };
+
+        const handleGroupDragOver = (e: React.DragEvent, groupId: string) => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (dragOverGroupId !== groupId) setDragOverGroupId(groupId);
+        };
+
+        const handleGroupDrop = (e: React.DragEvent, groupId: string) => {
+          e.preventDefault();
+          const itemId = e.dataTransfer.getData('text/plain') || draggedSortItemId;
+          if (itemId && items.some((it) => it.id === itemId)) {
+            assignItemToGroup(itemId, groupId);
+          } else {
+            setDraggedSortItemId(null);
+            setDragOverGroupId(null);
+          }
+        };
+
         return (
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-4 text-xs text-[#5C605A]">
               <span>
-                Chạm một từ ngữ bên dưới, sau đó chạm vào ô nhóm phù hợp để phân loại ({Object.keys(assignments).length}/{items.length}).
+                Kéo thả từng thẻ từ vào ô chủ đề bên dưới, hoặc chạm để chọn rồi chạm ô nhóm ({Object.keys(assignments).length}/{items.length}).
               </span>
               {Object.keys(assignments).length > 0 && (
                 <button
@@ -553,6 +678,8 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
                   onClick={() => {
                     setQuestionAnswer(q.id, {});
                     setSelectedSortItemId(null);
+                    setDraggedSortItemId(null);
+                    setDragOverGroupId(null);
                   }}
                   className="inline-flex items-center gap-1 font-semibold text-[#B91C1C] hover:underline whitespace-nowrap cursor-pointer"
                 >
@@ -565,15 +692,21 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
               <div className="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6DFD3] flex flex-wrap gap-2">
                 {unassigned.map((item) => {
                   const selected = selectedSortItemId === item.id;
+                  const dragging = draggedSortItemId === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, item.id)}
+                      onDragEnd={handleDragEnd}
                       onClick={() => setSelectedSortItemId((prev) => (prev === item.id ? null : item.id))}
-                      className={`px-3.5 py-2 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
+                      className={`px-3.5 py-2 rounded-lg border text-sm font-semibold transition-colors cursor-grab active:cursor-grabbing ${
                         selected
                           ? 'bg-[#B91C1C] border-[#B91C1C] text-white'
-                          : 'bg-white border-[#D6CCB9] text-[#1F2421] hover:border-[#B91C1C]'
+                          : dragging
+                            ? 'bg-[#FEF2F2] border-[#B91C1C] text-[#B91C1C] opacity-60'
+                            : 'bg-white border-[#D6CCB9] text-[#1F2421] hover:border-[#B91C1C]'
                       }`}
                     >
                       {item.text}
@@ -590,22 +723,30 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
             >
               {groups.map((group) => {
                 const groupItems = items.filter((item) => assignments[item.id] === group.id);
+                const isDragOver = dragOverGroupId === group.id;
                 return (
                   <div
                     key={group.id}
-                    onClick={() => assignToGroup(group.id)}
+                    onClick={() => assignSelectedToGroup(group.id)}
+                    onDragOver={(e) => handleGroupDragOver(e, group.id)}
+                    onDragLeave={() => {
+                      if (dragOverGroupId === group.id) setDragOverGroupId(null);
+                    }}
+                    onDrop={(e) => handleGroupDrop(e, group.id)}
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        assignToGroup(group.id);
+                        assignSelectedToGroup(group.id);
                       }
                     }}
-                    className={`min-h-[140px] rounded-xl border p-4 flex flex-col gap-3 transition-colors cursor-pointer ${
-                      selectedSortItemId
-                        ? 'bg-[#FFFBEB] border-[#B45309] border-dashed hover:bg-[#FEF3C7]'
-                        : 'bg-white border-[#E6DFD3]'
+                    className={`min-h-[148px] rounded-xl border-2 p-4 flex flex-col gap-3 transition-colors cursor-pointer ${
+                      isDragOver
+                        ? 'bg-[#FEF2F2] border-[#B91C1C] border-dashed'
+                        : selectedSortItemId || draggedSortItemId
+                          ? 'bg-[#FFFBEB] border-[#B45309] border-dashed hover:bg-[#FEF3C7]'
+                          : 'bg-white border-[#E6DFD3]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6DFD3]">
@@ -617,18 +758,28 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
                     <div className="flex flex-wrap gap-2">
                       {groupItems.length === 0 ? (
                         <span className="text-xs text-[#5C605A]">
-                          {selectedSortItemId ? 'Chạm vào đây để xếp từ' : 'Chưa có từ nào'}
+                          {isDragOver
+                            ? 'Thả thẻ từ vào đây'
+                            : selectedSortItemId
+                              ? 'Chạm vào đây để xếp từ'
+                              : 'Kéo thả hoặc chạm để xếp từ'}
                         </span>
                       ) : (
                         groupItems.map((item) => (
                           <button
                             key={item.id}
                             type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.stopPropagation();
+                              handleDragStart(e, item.id);
+                            }}
+                            onDragEnd={handleDragEnd}
                             onClick={(e) => {
                               e.stopPropagation();
                               unassign(item.id);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F2EFE9] text-[#1F2421] text-xs font-semibold hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F2EFE9] text-[#1F2421] text-xs font-semibold hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition-colors cursor-grab active:cursor-grabbing"
                           >
                             <span>{item.text}</span>
                             <X className="w-3 h-3" aria-hidden="true" />
@@ -676,27 +827,144 @@ export function ExamStage({ session, onSubmit, onExit, isSubmitting }: ExamStage
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <section className="lg:col-span-8 bg-white border border-[#E6DFD3] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5C605A]">
-            <span>
-              {QUESTION_TYPE_LABELS[currentQuestion.type]} · {topicInfo?.shortTitle}
+            <span className="inline-flex items-center gap-2 flex-wrap">
+              <span>{getQuestionTypeLabel(currentQuestion)}</span>
+              <span>·</span>
+              <span>{topicInfo?.shortTitle}</span>
+              {currentQuestion.audioText && (
+                <span className="inline-flex items-center gap-1 font-semibold text-[#B91C1C]">
+                  · <Headphones className="w-3.5 h-3.5" aria-hidden="true" /> Nghe hiểu
+                </span>
+              )}
             </span>
-            <span className="font-tabular">Câu gốc #{currentQuestion.sourceNumber}</span>
+            <span className="font-tabular font-semibold text-[#1F2421]">
+              {Math.round(300 / Math.max(1, session.questions.length))} điểm · Câu gốc #{currentQuestion.sourceNumber}
+            </span>
           </div>
 
           <h2 className="text-xl sm:text-2xl font-bold text-[#1F2421] leading-snug">
             {currentQuestion.prompt}
           </h2>
 
-          {currentQuestion.passage && (
-            <div className="bg-[#FAF8F4] border border-[#E6DFD3] rounded-xl p-5 space-y-2">
-              <p className="whitespace-pre-line text-base sm:text-lg text-[#1F2421] leading-relaxed font-medium">
-                {currentQuestion.passage}
-              </p>
-              {currentQuestion.author && (
-                <p className="text-xs italic text-[#5C605A] text-right">
-                  ({currentQuestion.author})
+          {currentQuestion.audioText ? (
+            <div className="bg-[#FAF8F4] border border-[#E6DFD3] rounded-xl p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-sm font-bold text-[#1F2421]">
+                  <span className="w-9 h-9 rounded-lg bg-[#FEF2F2] border border-[#FECACA] flex items-center justify-center text-[#B91C1C] shrink-0">
+                    <Headphones className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="leading-tight">Câu hỏi nghe hiểu âm thanh</p>
+                    <p className="text-xs font-normal text-[#5C605A]">
+                      Lắng nghe đoạn đọc trước khi chọn đáp án
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 p-0.5 bg-white border border-[#E6DFD3] rounded-lg">
+                  {([0.85, 1] as const).map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => {
+                        setSpeechRate(rate);
+                        if (isSpeaking && currentQuestion.audioText) {
+                          playAudioText(currentQuestion.audioText, rate);
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                        speechRate === rate
+                          ? 'bg-[#1F2421] text-white'
+                          : 'text-[#5C605A] hover:text-[#1F2421]'
+                      }`}
+                    >
+                      {rate === 0.85 ? '0.85×' : '1×'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {isSpeaking ? (
+                  <button
+                    type="button"
+                    onClick={stopSpeech}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1F2421] text-white text-sm font-semibold hover:bg-[#333935] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                    Dừng đọc
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => playAudioText(currentQuestion.audioText!)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#B91C1C] text-white text-sm font-semibold hover:bg-[#991B1B] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Volume2 className="w-4 h-4" aria-hidden="true" />
+                    Nghe đề đọc
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRevealedAudioIds((prev) => ({
+                      ...prev,
+                      [currentQuestion.id]: !prev[currentQuestion.id],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D6CCB9] bg-white text-xs font-semibold text-[#1F2421] hover:border-[#1F2421] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {revealedAudioIds[currentQuestion.id] ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                      Ẩn văn bản đề bài
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                      Hiện văn bản đề bài
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {(!speechSupported || !hasVietnameseVoice) && (
+                <p className="text-xs text-[#92400E] bg-[#FFFBEB] border border-[#FDE68A] rounded-lg px-3 py-2">
+                  Thiết bị chưa hỗ trợ giọng đọc Tiếng Việt — hãy bấm “Hiện văn bản đề bài” để đọc trực tiếp.
                 </p>
               )}
+
+              {speechNotice && (
+                <p className="text-xs text-[#B91C1C]">{speechNotice}</p>
+              )}
+
+              {revealedAudioIds[currentQuestion.id] && (
+                <div className="pt-3 border-t border-[#E6DFD3] space-y-2">
+                  <p className="whitespace-pre-line text-base sm:text-lg text-[#1F2421] leading-relaxed font-medium">
+                    {currentQuestion.passage ?? currentQuestion.audioText}
+                  </p>
+                  {currentQuestion.author && (
+                    <p className="text-xs italic text-[#5C605A] text-right">
+                      ({currentQuestion.author})
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
+          ) : (
+            currentQuestion.passage && (
+              <div className="bg-[#FAF8F4] border border-[#E6DFD3] rounded-xl p-5 space-y-2">
+                <p className="whitespace-pre-line text-base sm:text-lg text-[#1F2421] leading-relaxed font-medium">
+                  {currentQuestion.passage}
+                </p>
+                {currentQuestion.author && (
+                  <p className="text-xs italic text-[#5C605A] text-right">
+                    ({currentQuestion.author})
+                  </p>
+                )}
+              </div>
+            )
           )}
 
           <div>{renderQuestionBody(currentQuestion)}</div>

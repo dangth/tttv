@@ -1,5 +1,13 @@
-export type RoundId = 'school' | 'district' | 'province' | 'sprint' | 'topic';
-export type TargetRoundId = 'school' | 'district' | 'province';
+export type RoundId =
+  | 'free'
+  | 'qualifier'
+  | 'school'
+  | 'district'
+  | 'province'
+  | 'national'
+  | 'sprint'
+  | 'topic';
+export type TargetRoundId = 'school' | 'district' | 'province' | 'national';
 export type TopicId = 'phonics' | 'spelling' | 'matching' | 'wordsearch' | 'reading';
 export type QuestionType =
   | 'single_choice'
@@ -47,6 +55,7 @@ export interface Question {
   author?: string;
   hint?: string;
   explanation?: string;
+  audioText?: string; // Optional spoken Vietnamese prompt/passage for listening comprehension (Thi Hội & Thi Đình)
 
   // For single_choice & multi_select
   options?: QuestionOption[];
@@ -81,14 +90,19 @@ export interface Question {
 
 export interface ExamRound {
   id: Exclude<RoundId, 'topic'>;
+  orderNumber: string; // e.g. 'Vòng 1', 'Vòng 2–6', 'Vòng 7', 'Vòng 8', 'Vòng 9', 'Vòng 10'
+  stage: 'warmup' | 'official';
   title: string;
   subtitle: string;
+  scopeLabel: string; // e.g. 'Tuần 1–4', 'Học kỳ I', 'Đến tuần 30'
   description: string;
   questionCount: number;
+  pointsPerQuestion: number;
   timeLimitSeconds: number;
   passPercentage: number;
   difficultyLabel: string;
   pdfReferenceNote: string;
+  hasAudio?: boolean;
 }
 
 export interface TopicInfo {

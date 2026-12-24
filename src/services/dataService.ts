@@ -30,8 +30,17 @@ const LOCAL_ATTEMPTS_KEY = 'tntv_guest_attempts_v1';
 const LOCAL_TOPICS_KEY = 'tntv_guest_topic_stats_v1';
 const LOCAL_STREAK_KEY = 'tntv_guest_streak_v1';
 
-const VALID_ROUND_IDS: RoundId[] = ['school', 'district', 'province', 'sprint', 'topic'];
-const VALID_TARGET_ROUNDS: TargetRoundId[] = ['school', 'district', 'province'];
+const VALID_ROUND_IDS: RoundId[] = [
+  'free',
+  'qualifier',
+  'school',
+  'district',
+  'province',
+  'national',
+  'sprint',
+  'topic',
+];
+const VALID_TARGET_ROUNDS: TargetRoundId[] = ['school', 'district', 'province', 'national'];
 const VALID_TOPICS: TopicId[] = ['phonics', 'spelling', 'matching', 'wordsearch', 'reading'];
 
 function clampString(val: string, maxLen: number): string {

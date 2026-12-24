@@ -33,7 +33,7 @@
         "targetRound": {
           "type": "string",
           "description": "Target competition round for the student.",
-          "enum": ["school", "district", "province"]
+          "enum": ["school", "district", "province", "national"]
         },
         "dailyGoal": {
           "type": "number",
@@ -74,7 +74,7 @@
         "roundId": {
           "type": "string",
           "description": "Exam round identifier.",
-          "enum": ["school", "district", "province", "sprint", "topic"]
+          "enum": ["free", "qualifier", "school", "district", "province", "national", "sprint", "topic"]
         },
         "roundTitle": {
           "type": "string",
@@ -236,7 +236,7 @@
         "bestRoundId": {
           "type": "string",
           "description": "Round ID where the student achieved their best score.",
-          "enum": ["school", "district", "province", "sprint", "topic"]
+          "enum": ["free", "qualifier", "school", "district", "province", "national", "sprint", "topic"]
         },
         "isPublic": {
           "type": "boolean",

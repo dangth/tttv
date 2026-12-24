@@ -33,11 +33,11 @@ service cloud.firestore {
     }
 
     function isValidRoundId(roundId) {
-      return roundId is string && roundId in ['school', 'district', 'province', 'sprint', 'topic'];
+      return roundId is string && roundId in ['free', 'qualifier', 'school', 'district', 'province', 'national', 'sprint', 'topic'];
     }
 
     function isValidTargetRound(roundId) {
-      return roundId is string && roundId in ['school', 'district', 'province'];
+      return roundId is string && roundId in ['school', 'district', 'province', 'national'];
     }
 
     function isValidTopicId(topicId) {

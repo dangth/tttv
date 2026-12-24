@@ -29,10 +29,12 @@ interface LeaderboardViewProps {
 
 const FILTER_OPTIONS: Array<{ id: RoundId | 'all'; label: string }> = [
   { id: 'all', label: 'Tất cả vòng' },
-  { id: 'school', label: 'Cấp Trường' },
-  { id: 'district', label: 'Cấp Huyện' },
-  { id: 'province', label: 'Cấp Tỉnh' },
-  { id: 'sprint', label: 'Siêu tốc' },
+  { id: 'free', label: 'Tự do' },
+  { id: 'qualifier', label: 'Điều kiện' },
+  { id: 'school', label: 'Sơ khảo' },
+  { id: 'district', label: 'Thi Hương' },
+  { id: 'province', label: 'Thi Hội' },
+  { id: 'national', label: 'Thi Đình' },
 ];
 
 export function LeaderboardView({
@@ -185,9 +187,10 @@ export function LeaderboardView({
                 onChange={(e) => setTargetRound(e.target.value as TargetRoundId)}
                 className="w-full px-3 py-2 rounded-lg border border-[#D6CCB9] text-sm text-[#1F2421] bg-white"
               >
-                <option value="school">Vòng Cấp Trường</option>
-                <option value="district">Vòng Cấp Huyện</option>
-                <option value="province">Vòng Cấp Tỉnh</option>
+                <option value="school">Sơ khảo (Cấp Trường)</option>
+                <option value="district">Thi Hương (Cấp Quận/Huyện)</option>
+                <option value="province">Thi Hội (Cấp Tỉnh/Thành Phố)</option>
+                <option value="national">Thi Đình (Cấp Quốc Gia)</option>
               </select>
             </div>
             <div>

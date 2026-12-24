@@ -5,9 +5,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { AlertCircle, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, MailCheck, RefreshCw, X } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header, type AppTab } from './components/Header';
+import { AuthModal } from './components/AuthModal';
 import { HomeView } from './components/HomeView';
 import { TopicPracticeView } from './components/TopicPracticeView';
 import { ExamStage } from './components/ExamStage';
@@ -19,8 +20,14 @@ import {
   buildTopicQuestions,
   getQuestionById,
 } from './data/questions';
-import { getRoundById, getTopicById, PDF_RESOURCES } from './data/rounds';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import { getRoundById, getTopicById } from './data/rounds';
+import {
+  auth,
+  getAuthErrorMessage,
+  reloadCurrentUser,
+  resendVerificationEmail,
+  signOutUser,
+} from './firebase';
 import {
   ensureUserProfile,
   fetchLeaderboard,
@@ -53,7 +60,9 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
+  const [isCheckingVerify, setIsCheckingVerify] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [profile, setProfile] = useState<UserProfileRecord | null>(null);
 
   const [attempts, setAttempts] = useState<ExamAttemptRecord[]>(() => loadGuestAttempts());
@@ -69,11 +78,17 @@ function AppContent() {
   const [activeSession, setActiveSession] = useState<ActiveExamSession | null>(null);
   const [completedSummary, setCompletedSummary] = useState<CompletedExamSummary | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ message: string; tone: 'error' | 'success' } | null>(null);
 
-  const showNotice = useCallback((message: string) => {
-    setNotice(message);
+  const showNotice = useCallback((message: string, tone: 'error' | 'success' = 'error') => {
+    setNotice({ message, tone });
   }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   const loadPublicLeaderboard = useCallback(async (filter: RoundId | 'all') => {
     setIsLoadingLeaderboard(true);
@@ -101,6 +116,26 @@ function AppContent() {
     void loadPublicLeaderboard(roundFilter);
   }, [roundFilter, loadPublicLeaderboard]);
 
+  const syncVerifiedUser = useCallback(
+    async (verifiedUser: User) => {
+      try {
+        const [loadedProfile, loadedAttempts, loadedTopics, myEntry] = await Promise.all([
+          ensureUserProfile(verifiedUser),
+          fetchUserAttempts(verifiedUser.uid),
+          fetchUserTopicStats(verifiedUser.uid),
+          fetchMyLeaderboardEntry(verifiedUser.uid),
+        ]);
+        setProfile(loadedProfile);
+        setAttempts(loadedAttempts);
+        setTopicStats(loadedTopics);
+        setStreakDays(myEntry?.streakDays ?? 0);
+      } catch {
+        showNotice('Không thể đồng bộ dữ liệu tài khoản lúc này. Vui lòng thử tải lại trang.');
+      }
+    },
+    [showNotice],
+  );
+
   // Observe Firebase authentication state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
@@ -119,7 +154,7 @@ function AppContent() {
         setProfile({
           uid: nextUser.uid,
           email: nextUser.email || '',
-          displayName: nextUser.displayName || 'Học sinh',
+          displayName: nextUser.displayName || nextUser.email?.split('@')[0] || 'Học sinh',
           className: '',
           targetRound: 'district',
           dailyGoal: 20,
@@ -130,47 +165,59 @@ function AppContent() {
         return;
       }
 
-      try {
-        const [loadedProfile, loadedAttempts, loadedTopics, myEntry] = await Promise.all([
-          ensureUserProfile(nextUser),
-          fetchUserAttempts(nextUser.uid),
-          fetchUserTopicStats(nextUser.uid),
-          fetchMyLeaderboardEntry(nextUser.uid),
-        ]);
-        setProfile(loadedProfile);
-        setAttempts(loadedAttempts);
-        setTopicStats(loadedTopics);
-        setStreakDays(myEntry?.streakDays ?? 0);
-      } catch {
-        showNotice('Không thể đồng bộ dữ liệu tài khoản lúc này. Vui lòng thử tải lại trang.');
-      }
+      await syncVerifiedUser(nextUser);
     });
 
     return () => unsubscribe();
-  }, [showNotice]);
+  }, [syncVerifiedUser]);
 
-  const handleSignIn = useCallback(async () => {
-    setIsSigningIn(true);
+  const handleOpenAuth = useCallback((mode: 'login' | 'register') => {
+    setNotice(null);
+    setAuthModalMode(mode);
+  }, []);
+
+  const handleSignIn = useCallback(() => {
+    handleOpenAuth('login');
+  }, [handleOpenAuth]);
+
+  const handleCheckVerification = useCallback(async () => {
+    if (!user || isCheckingVerify) return;
+    setIsCheckingVerify(true);
     setNotice(null);
     try {
-      await signInWithGoogle();
-    } catch (error) {
-      const code =
-        error && typeof error === 'object' && 'code' in error
-          ? String((error as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        return;
-      }
-      if (code === 'auth/popup-blocked') {
-        showNotice('Trình duyệt đã chặn cửa sổ đăng nhập Google. Vui lòng cho phép cửa sổ bật lên.');
+      const refreshed = await reloadCurrentUser(user);
+      setUser(refreshed);
+      if (refreshed.emailVerified) {
+        await syncVerifiedUser(refreshed);
+        showNotice(
+          'Email đã được xác minh! Kết quả thi từ giờ sẽ tự động lưu và đồng bộ.',
+          'success',
+        );
       } else {
-        showNotice('Đăng nhập chưa thành công. Vui lòng thử lại sau ít phút.');
+        showNotice(
+          'Email vẫn chưa được xác minh. Vui lòng mở liên kết trong hộp thư (kiểm tra cả mục Spam) rồi bấm lại nút này.',
+        );
       }
+    } catch (error) {
+      const msg = getAuthErrorMessage(error);
+      if (msg) showNotice(msg);
     } finally {
-      setIsSigningIn(false);
+      setIsCheckingVerify(false);
     }
-  }, [showNotice]);
+  }, [user, isCheckingVerify, syncVerifiedUser, showNotice]);
+
+  const handleResendVerification = useCallback(async () => {
+    if (!user || resendCooldown > 0) return;
+    setNotice(null);
+    try {
+      await resendVerificationEmail(user);
+      setResendCooldown(30);
+      showNotice(`Đã gửi lại email xác minh tới ${user.email || 'hộp thư của bạn'}.`, 'success');
+    } catch (error) {
+      const msg = getAuthErrorMessage(error);
+      if (msg) showNotice(msg);
+    }
+  }, [user, resendCooldown, showNotice]);
 
   const handleSignOut = useCallback(async () => {
     setNotice(null);
@@ -422,27 +469,72 @@ function AppContent() {
         onNavigate={handleNavigate}
         user={user}
         profile={profile}
-        onSignIn={() => void handleSignIn()}
+        onOpenAuth={handleOpenAuth}
         onSignOut={() => void handleSignOut()}
-        isSigningIn={isSigningIn}
         inExam={Boolean(activeSession)}
       />
+
+      {user && !user.emailVerified && (
+        <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-xs sm:text-sm text-[#92400E]">
+            <span className="inline-flex items-start gap-2">
+              <MailCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+              <span>
+                Tài khoản <strong>{user.email}</strong> chưa xác minh email. Vui lòng xác minh để
+                đồng bộ kết quả thi và ghi danh bảng xếp hạng.
+              </span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleResendVerification()}
+                disabled={resendCooldown > 0}
+                className="px-3 py-1.5 rounded-lg border border-[#FCD34D] bg-white text-xs font-semibold text-[#92400E] hover:bg-[#FEF3C7] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {resendCooldown > 0 ? `Gửi lại (${resendCooldown}s)` : 'Gửi lại email'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCheckVerification()}
+                disabled={isCheckingVerify}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#B45309] text-white text-xs font-semibold hover:bg-[#92400E] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isCheckingVerify ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                Tôi đã xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {notice && (
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-4">
           <div
-            role="alert"
-            className="flex items-start justify-between gap-3 px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-sm text-[#B91C1C]"
+            role={notice.tone === 'error' ? 'alert' : 'status'}
+            className={`flex items-start justify-between gap-3 px-4 py-3 rounded-xl border text-sm ${
+              notice.tone === 'success'
+                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#047857]'
+                : 'bg-[#FEF2F2] border-[#FECACA] text-[#B91C1C]'
+            }`}
           >
             <span className="inline-flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{notice}</span>
+              {notice.tone === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>{notice.message}</span>
             </span>
             <button
               type="button"
               onClick={() => setNotice(null)}
               aria-label="Đóng thông báo"
-              className="p-0.5 rounded hover:bg-[#FEE2E2] cursor-pointer shrink-0"
+              className={`p-0.5 rounded cursor-pointer shrink-0 ${
+                notice.tone === 'success' ? 'hover:bg-[#D1FAE5]' : 'hover:bg-[#FEE2E2]'
+              }`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -512,44 +604,19 @@ function AppContent() {
       </main>
 
       <footer className="border-t border-[#E6DFD3] bg-[#FAF8F4] mt-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5C605A]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 text-center text-xs text-[#5C605A]">
           <p>Trạng Nguyên Tiếng Việt · Kho đề ôn luyện Lớp 1 (2024–2025)</p>
-          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-            <a
-              href={PDF_RESOURCES.questionsPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#B91C1C] transition-colors"
-            >
-              Bộ 300 câu PDF
-            </a>
-            <a
-              href={PDF_RESOURCES.answersPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#047857] transition-colors"
-            >
-              Đáp án 300 câu PDF
-            </a>
-            <a
-              href={PDF_RESOURCES.haTrangQuestionsPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#B91C1C] transition-colors"
-            >
-              Đề cô Hà Trang PDF
-            </a>
-            <a
-              href={PDF_RESOURCES.haTrangAnswersPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-[#047857] transition-colors"
-            >
-              Đáp án cô Hà Trang PDF
-            </a>
-          </div>
         </div>
       </footer>
+      <AuthModal
+        isOpen={authModalMode !== null}
+        initialMode={authModalMode ?? 'login'}
+        onClose={() => setAuthModalMode(null)}
+        onSuccessNotice={(msg) => {
+          setResendCooldown(30);
+          showNotice(msg, 'success');
+        }}
+      />
     </div>
   );
 }

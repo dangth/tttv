@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpen, FileText } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { getTopicCounts } from '../data/questions';
-import { PDF_RESOURCES, TOPICS } from '../data/rounds';
+import { TOPICS } from '../data/rounds';
 import type { TopicId, TopicStatRecord } from '../types';
 
 interface TopicPracticeViewProps {
@@ -135,58 +135,6 @@ export function TopicPracticeView({ topicStats, onStartTopic }: TopicPracticeVie
             </article>
           );
         })}
-
-        {/* Original PDF Archive Card */}
-        <article className="bg-[#F2EFE9] border border-[#E6DFD3] rounded-2xl p-6 flex flex-col justify-between gap-5">
-          <div className="space-y-3">
-            <p className="text-xs text-[#5C605A]">Tư liệu tham khảo gốc</p>
-            <h2 className="text-lg font-bold text-[#1F2421]">
-              Tài liệu PDF ôn thi Lớp 1
-            </h2>
-            <p className="text-sm text-[#5C605A] leading-relaxed">
-              Mở hoặc tải trực tiếp cả hai bộ đề gốc có hình ảnh minh họa và hướng dẫn đáp án đầy
-              đủ (bao gồm các câu hỏi nhìn tranh, đoán con vật và trò chơi dân gian).
-            </p>
-          </div>
-          <div className="flex flex-col gap-2 pt-3 border-t border-[#DFD7C8]">
-            <a
-              href={PDF_RESOURCES.questionsPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E6DFD3] text-sm font-semibold text-[#1F2421] hover:border-[#B91C1C] transition-colors"
-            >
-              <FileText className="w-4 h-4 text-[#B91C1C]" aria-hidden="true" />
-              Bộ 300 câu hỏi (81 trang)
-            </a>
-            <a
-              href={PDF_RESOURCES.answersPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E6DFD3] text-sm font-semibold text-[#1F2421] hover:border-[#047857] transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-[#047857]" aria-hidden="true" />
-              Đáp án 300 câu (89 trang)
-            </a>
-            <a
-              href={PDF_RESOURCES.haTrangQuestionsPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E6DFD3] text-sm font-semibold text-[#1F2421] hover:border-[#B91C1C] transition-colors"
-            >
-              <FileText className="w-4 h-4 text-[#B91C1C]" aria-hidden="true" />
-              11 đề & Tổng hợp cô Hà Trang (92 trang)
-            </a>
-            <a
-              href={PDF_RESOURCES.haTrangAnswersPdf}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-white border border-[#E6DFD3] text-sm font-semibold text-[#1F2421] hover:border-[#047857] transition-colors"
-            >
-              <BookOpen className="w-4 h-4 text-[#047857]" aria-hidden="true" />
-              Đáp án cô Hà Trang (101 trang)
-            </a>
-          </div>
-        </article>
       </div>
     </div>
   );

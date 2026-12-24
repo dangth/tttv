@@ -11,9 +11,8 @@ interface HeaderProps {
   onNavigate: (tab: AppTab) => void;
   user: User | null;
   profile: UserProfileRecord | null;
-  onSignIn: () => void;
+  onOpenAuth: (mode: 'login' | 'register') => void;
   onSignOut: () => void;
-  isSigningIn: boolean;
   inExam: boolean;
 }
 
@@ -29,9 +28,8 @@ export function Header({
   onNavigate,
   user,
   profile,
-  onSignIn,
+  onOpenAuth,
   onSignOut,
-  isSigningIn,
   inExam,
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -45,7 +43,7 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-30 bg-[#FAF8F4]/95 backdrop-blur-sm border-b border-[#E6DFD3]">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 lg:gap-8">
         {/* Zone 1: Brand logo lockup */}
         <button
           type="button"
@@ -59,7 +57,7 @@ export function Header({
         {/* Zone 2: 4 clean single-line navigation links */}
         <nav
           aria-label="Điều hướng chính"
-          className="hidden md:flex items-center gap-7 text-sm font-medium"
+          className="hidden md:flex items-center gap-4 lg:gap-7 text-sm font-medium"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = !inExam && activeTab === item.id;
@@ -80,27 +78,45 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Single primary auth action */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Auth actions */}
+        <div className="flex items-center gap-2 shrink-0">
           {user ? (
             <button
               type="button"
               onClick={onSignOut}
-              title={`Đăng xuất (${displayName})`}
-              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#E6DFD3] bg-white text-sm font-medium text-[#1F2421] hover:border-[#B91C1C] hover:text-[#B91C1C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              title={
+                user.emailVerified
+                  ? `Đăng xuất (${displayName})`
+                  : `Đăng xuất (${displayName} — chưa xác minh email)`
+              }
+              className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[#E6DFD3] bg-white text-sm font-medium text-[#1F2421] hover:border-[#B91C1C] hover:text-[#B91C1C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
+              {!user.emailVerified && (
+                <span
+                  className="w-2 h-2 rounded-full bg-[#D97706] shrink-0"
+                  aria-label="Chưa xác minh email"
+                />
+              )}
               <span className="max-w-[130px] truncate">{displayName}</span>
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onSignIn}
-              disabled={isSigningIn}
-              className="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#B91C1C] text-white text-sm font-semibold hover:bg-[#991B1B] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {isSigningIn ? 'Đang kết nối...' : 'Đăng nhập'}
-            </button>
+            <div className="hidden sm:flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenAuth('login')}
+                className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border border-[#E6DFD3] bg-white text-[#1F2421] text-sm font-semibold hover:border-[#B91C1C] hover:text-[#B91C1C] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Đăng nhập
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('register')}
+                className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-[#B91C1C] text-white text-sm font-semibold hover:bg-[#991B1B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Đăng ký
+              </button>
+            </div>
           )}
 
           <button
@@ -150,17 +166,28 @@ export function Header({
                 </span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  onSignIn();
-                }}
-                disabled={isSigningIn}
-                className="w-full px-4 py-2.5 rounded-lg bg-[#B91C1C] text-white text-sm font-semibold hover:bg-[#991B1B] disabled:opacity-60 transition-colors cursor-pointer"
-              >
-                {isSigningIn ? 'Đang kết nối...' : 'Đăng nhập Google'}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenAuth('login');
+                  }}
+                  className="px-3 py-2.5 rounded-lg border border-[#E6DFD3] bg-[#FAF8F4] text-[#1F2421] text-sm font-semibold hover:border-[#B91C1C] transition-colors cursor-pointer"
+                >
+                  Đăng nhập
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenAuth('register');
+                  }}
+                  className="px-3 py-2.5 rounded-lg bg-[#B91C1C] text-white text-sm font-semibold hover:bg-[#991B1B] transition-colors cursor-pointer"
+                >
+                  Đăng ký
+                </button>
+              </div>
             )}
           </div>
         </div>
