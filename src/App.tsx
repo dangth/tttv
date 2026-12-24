@@ -605,7 +605,7 @@ function AppContent() {
 
       <footer className="border-t border-[#E6DFD3] bg-[#FAF8F4] mt-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 text-center text-xs text-[#5C605A]">
-          <p>Trạng Nguyên Tiếng Việt · Kho đề ôn luyện Lớp 1 (2024–2025)</p>
+          <p>Trạng Nguyên Tiếng Việt · Kho đề ôn luyện Lớp 1</p>
         </div>
       </footer>
       <AuthModal
